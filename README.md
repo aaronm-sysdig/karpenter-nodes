@@ -2,7 +2,7 @@
 
 Find Karpenter-provisioned EKS nodes that need Sysdig agent installation.
 
-Sysdig does not reliably track dynamic Karpenter-provisioned nodes. This tool cross-references the EC2 instance inventory against connected Sysdig agents to surface Karpenter EKS nodes with no connected agent — i.e., nodes that need manual agent installation, untainting, or other remediation.
+Reliably track dynamic Karpenter-provisioned nodes. This tool cross-references the EC2 instance inventory against connected Sysdig agents to surface Karpenter EKS nodes with no connected agent — i.e., nodes that need manual agent installation, untainting, or other remediation.
 
 ## Prerequisites
 
@@ -21,6 +21,9 @@ SECURE_API_TOKEN="your-token-here" python3 find_unmonitored_karpenter_nodes.py
 
 # With custom output path
 python3 find_unmonitored_karpenter_nodes.py --SECURE_API_TOKEN "your-token-here" --output results.csv
+
+# With custom Sysdig region (default: eu1.app.sysdig.com)
+python3 find_unmonitored_karpenter_nodes.py --SECURE_API_TOKEN "your-token-here" --base-url "app.au1.sysdig.com"
 ```
 
 ## Output
@@ -51,5 +54,5 @@ Generates two files:
 
 ## Notes
 
-- The Sysdig agents API has known pagination issues: disconnected agents are excluded from normal pagination even though they exist in the system. The lookup step works around this.
+- Disconnected agents are excluded from normal pagination.  The lookup step works around this.
 - `agentLastSeen` empty means the agent was **never connected**. A date means the agent was connected but is now **disconnected**.

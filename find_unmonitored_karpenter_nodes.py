@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import requests
 
-BASE_URL = "https://eu1.app.sysdig.com"
+DEFAULT_BASE_URL = "eu1.app.sysdig.com"
 
 AGENTS_PATH = "/api/cloud/v2/dataSources/agents"
 
@@ -45,7 +45,7 @@ def format_date(value):
         return value
 
 
-def fetch_agents(token):
+def fetch_agents(token, base_url):
     """Fetch all agents, deduplicating by hostname (API pagination is unreliable).
 
     A hostname is considered connected if *any* of its agent entries has connected=True.
@@ -55,7 +55,7 @@ def fetch_agents(token):
     limit = 50
 
     while True:
-        url = f"{BASE_URL}{AGENTS_PATH}?limit={limit}&offset={offset}&status=Connected"
+        url = f"https://{base_url}{AGENTS_PATH}?limit={limit}&offset={offset}&status=Connected"
         resp = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=60)
         if resp.status_code == 401:
             print("Error: Invalid API token (401 Unauthorized). Check --SECURE_API_TOKEN or the SECURE_API_TOKEN environment variable.", file=sys.stderr)
@@ -88,10 +88,10 @@ def fetch_agents(token):
     return list(agents.values())
 
 
-def fetch_ec2_instances(token):
+def fetch_ec2_instances(token, base_url):
     """Fetch EC2 instances via sYSQL query."""
     encoded_query = quote(SYSQL_QUERY, safe="")
-    url = f"{BASE_URL}/api/sysql/v2/query?q={encoded_query}"
+    url = f"https://{base_url}/api/sysql/v2/query?q={encoded_query}"
 
     resp = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=120)
     if resp.status_code == 401:
@@ -105,9 +105,9 @@ def fetch_ec2_instances(token):
     return items
 
 
-def lookup_agent_last_seen(token, hostnames):
+def lookup_agent_last_seen(token, base_url, hostnames):
     """Look up agentLastSeen for hostnames hidden from normal pagination (disconnected agents)."""
-    base = f"{BASE_URL}{AGENTS_PATH}"
+    base = f"https://{base_url}{AGENTS_PATH}"
     results = {}
 
     for i, h in enumerate(hostnames):
@@ -138,6 +138,11 @@ def main():
         help="Sysdig bearer token (or set SECURE_API_TOKEN env var)",
     )
     parser.add_argument(
+        "--base-url",
+        default=DEFAULT_BASE_URL,
+        help=f"Sysdig base URL (default: {DEFAULT_BASE_URL})",
+    )
+    parser.add_argument(
         "--output",
         default=None,
         help="Output CSV path (default: karpenter_nodes_needing_agent_<timestamp>.csv)",
@@ -150,10 +155,10 @@ def main():
         sys.exit(1)
 
     print("Fetching connected agents...")
-    agent_details = fetch_agents(token)
+    agent_details = fetch_agents(token, args.base_url)
 
     print("Fetching Karpenter EKS EC2 instances...")
-    ec2_items = fetch_ec2_instances(token)
+    ec2_items = fetch_ec2_instances(token, args.base_url)
 
     # Build lookup of connected agents by hostname
     connected_agents = {}
@@ -190,7 +195,7 @@ def main():
     # Look up agentLastSeen for hidden disconnected agents
     print("Looking up agent status for unmonitored nodes...")
     unmonitored_hostnames = [r["hostname"] for r in needing_agent]
-    agent_lookup = lookup_agent_last_seen(token, unmonitored_hostnames)
+    agent_lookup = lookup_agent_last_seen(token, args.base_url, unmonitored_hostnames)
     found_hidden = sum(1 for r in needing_agent if r["hostname"] in agent_lookup)
     if found_hidden:
         print(f"  Found {found_hidden} hidden disconnected agents with agentLastSeen")
